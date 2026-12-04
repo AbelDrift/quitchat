@@ -140,6 +140,8 @@ def main():
         oud = matrix("GET", basis + SOORT, token)
     except urllib.error.HTTPError:
         oud = {}
+    # aanvullen, niet vervangen: een nummer bij een contact blijft geldig, ook als die chat (nog) ontbreekt
+    nieuw["nummers"] = {**oud.get("nummers", {}), **nieuw["nummers"]}
     if oud == nieuw:
         print(f"Niets veranderd ({len(nieuw['nummers'])} contacten met nummer).")
         return 0
