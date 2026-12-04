@@ -17,8 +17,10 @@ Gebruik: contacten-nummers.py            (draait elk uur via een systemd-timer)
          contacten-nummers.py --test      (zelftest, raakt niets aan)
 """
 import json
+import os
 import sqlite3
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -116,6 +118,13 @@ def main():
             raise
         TOKEN.unlink()                      # verlopen of uitgelogd: opnieuw
         token, wie = token_halen()
+    # QuitSuite: de account data hoort bij je eigen ID (standaard @quit), niet bij de admin. De admin haalt
+    # daarvoor via de beheer-API een sleutel van 10 minuten op; er komt geen sessie bij.
+    doel = os.environ.get("QUITCHAT_GEBRUIKER", "@quit:localhost")
+    if doel and doel != wie:
+        token = matrix("POST", f"/_synapse/admin/v1/users/{urllib.request.quote(doel)}/login", token,
+                       {"valid_until_ms": int(time.time() * 1000) + 600_000})["access_token"]
+        wie = doel
     basis = f"/_matrix/client/v3/user/{urllib.request.quote(wie)}/account_data/"
     try:
         direct = matrix("GET", basis + "m.direct", token)
@@ -124,6 +133,9 @@ def main():
             raise
         direct = {}
     nieuw = {"nummers": bereken(direct, lid_map, signal)}
+    if not nieuw["nummers"]:                # nog geen privéchats (net gekoppeld): niets wissen
+        print("Geen privéchats met een nummer gevonden; niets veranderd.")
+        return 0
     try:
         oud = matrix("GET", basis + SOORT, token)
     except urllib.error.HTTPError:
