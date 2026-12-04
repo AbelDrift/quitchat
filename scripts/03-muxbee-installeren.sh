@@ -132,6 +132,20 @@ synapse_afstellen() {
     sed -i '/^public_baseurl:/d' "$hs"
     printf 'public_baseurl: "%s/"\n' "$adres" >> "$hs"
   fi
+  # QuitSuite: inloggen met je QuitSuite-ID (lldap, luistert voor Docker op 172.17.0.1:3890).
+  # Bestaande Matrix-accounts en de bruggen blijven gewoon met hun eigen wachtwoord inloggen.
+  if ! grep -q 'ldap_auth_provider' "$hs"; then
+    cat >> "$hs" <<'LDAP'
+modules:
+  - module: ldap_auth_provider.LdapAuthProviderModule
+    config:
+      enabled: true
+      uri: "ldap://172.17.0.1:3890"
+      start_tls: false
+      base: "ou=people,dc=quitsuite,dc=lan"
+      attributes: { uid: "uid", mail: "mail", name: "cn" }
+LDAP
+  fi
   if systemctl is-enabled -q quitchat-push.socket 2>/dev/null && [[ -f "$dc" ]]; then
     gw="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
     if ! grep -qxF "ip_range_whitelist: [\"$gw\"]" "$hs"; then
